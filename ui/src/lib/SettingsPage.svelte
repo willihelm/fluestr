@@ -308,8 +308,8 @@
   // whether this machine can transcribe at all. Nothing else on the page can
   // work it out — it is a question about files on disk, not about the setup.
   let modelFlag = $state<Flag>(null);
-  // Also from the model manager: which recogniser runs, because Parakeet
-  // ignores the vocabulary and that page should say so.
+  // Also from the model manager: which recogniser runs, because Parakeet and
+  // Qwen3-ASR ignore the vocabulary and that page should say so.
   let modelEngine = $state<SpeechEngine | null>(null);
 
   // The sidecar's language list, fetched once for the whole page and handed to
@@ -656,7 +656,9 @@
       {/if}
 
       <div class="sheet" hidden={section !== "vocabulary"}>
-        <VocabularyEditor bind:vocabulary {locked} ignored={modelEngine === "parakeet"} />
+        <VocabularyEditor bind:vocabulary {locked} ignored={modelEngine === "parakeet" || modelEngine === "qwen"
+            ? modelEngine
+            : null} />
       </div>
 
       <div class="sheet" hidden={section !== "models"}>

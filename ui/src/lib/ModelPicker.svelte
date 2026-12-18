@@ -249,6 +249,10 @@
           Parakeet does not read the vocabulary, and picks each segment's language itself — the
           channel languages do not apply.
         </p>
+      {:else if view.engine === "qwen"}
+        <p class="warn">
+          Qwen3-ASR does not read the vocabulary. It follows each channel's language.
+        </p>
       {/if}
     {/if}
 
@@ -341,7 +345,8 @@
             </div>
 
             <p class="note">
-              A whisper <code>.bin</code> from outside this list, or a Parakeet model folder.
+              A whisper <code>.bin</code> from outside this list, or a Parakeet or Qwen3-ASR model
+              folder.
             </p>
 
             <div class="path">

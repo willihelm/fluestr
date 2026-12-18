@@ -587,7 +587,9 @@ fn list_models<R: Runtime>(
 /// since those events reach the remote too, a download started in the browser
 /// draws its bar on the local Settings page as well.
 async fn download_model<R: Runtime>(app: &AppHandle<R>, id: String) -> Result<(), String> {
-    let entry = models::entry(&id).ok_or_else(|| format!("no such model: {id}"))?;
+    let entry = models::entry(&id)
+        .filter(|e| e.offered())
+        .ok_or_else(|| format!("no such model: {id}"))?;
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     // The lock is taken and dropped before anything is awaited: a guard held

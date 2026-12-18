@@ -10,13 +10,13 @@
   interface Props {
     vocabulary: string;
     locked: boolean;
-    /// The active model has no prompt (Parakeet), so nothing typed here
-    /// reaches it. The box stays editable: the list is kept for the next
+    /// The active model has no prompt (Parakeet, Qwen3-ASR), so nothing typed
+    /// here reaches it. The box stays editable: the list is kept for the next
     /// whisper session rather than thrown away.
-    ignored?: boolean;
+    ignored?: "parakeet" | "qwen" | null;
   }
 
-  let { vocabulary = $bindable(), locked, ignored = false }: Props = $props();
+  let { vocabulary = $bindable(), locked, ignored = null }: Props = $props();
 
   let tokens = $derived(estimatedTokens(vocabulary));
   let warning = $derived(lengthWarning(vocabulary));
@@ -43,8 +43,8 @@
 
   {#if ignored}
     <p class="warn ignored">
-      The model in use, Parakeet, does not read a vocabulary — these terms only apply when a whisper
-      model is selected.
+      The model in use, {ignored === "qwen" ? "Qwen3-ASR" : "Parakeet"}, does not read a vocabulary —
+      these terms only apply when a whisper model is selected.
     </p>
   {/if}
 

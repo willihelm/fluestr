@@ -29,3 +29,5 @@ fixtures/generated/
 
 # Tauri: the sidecar staged for `externalBin` (P13) — a build artefact
 crates/app/binaries/
+
+sample data/

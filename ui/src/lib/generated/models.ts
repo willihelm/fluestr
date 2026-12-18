@@ -68,7 +68,7 @@ dir: string, models: Array<ModelStatus>,
 active: string | null, 
 /**
  * The recogniser `active` runs on. The vocabulary editor says it is
- * ignored when this is Parakeet.
+ * ignored when this is Parakeet or Qwen3-ASR.
  */
 engine: SpeechEngine | null, source: ModelSource | null, problem: string | null, 
 /**
@@ -80,9 +80,10 @@ vad: boolean, };
 /**
  * Which recogniser a speech model is for.
  *
- * Decided by the files rather than by a setting: the sidecar runs Parakeet
- * when `--model` is a directory and whisper when it is a file. Reported to
- * the UI because the two do not take the same input — Parakeet has no prompt,
- * so the vocabulary does nothing while it runs.
+ * Decided by the files rather than by a setting: the sidecar runs whisper
+ * when `--model` is a file, Qwen3-ASR when it is a directory holding a
+ * `config.json`, and Parakeet for any other directory. Reported to the UI
+ * because they do not take the same input — neither Parakeet nor Qwen3-ASR
+ * reads a prompt, so the vocabulary does nothing while they run.
  */
-export type SpeechEngine = "whisper" | "parakeet";
+export type SpeechEngine = "whisper" | "parakeet" | "qwen";

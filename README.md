@@ -141,8 +141,12 @@ button appears in the header that installs it.
 Under **Settings → Models** you can choose the speech model. **Small** is
 recommended: it's fast and handles mixed German and English well. **Large v3
 turbo** is more accurate but needs more GPU. **Parakeet** is very fast and
-detects the language on its own. The GPU meter in the header shows whether
-your computer is keeping up with all your channels.
+detects the language on its own. On a Mac you can also choose **Qwen3-ASR**:
+the **0.6B** model is about as fast as Small, and the **1.7B** model caught
+the most cue words on noisy channels in our tests, but it needs more memory
+(about 4.5 GB for each worker). Parakeet and Qwen3-ASR don't use the
+vocabulary. The GPU meter in the header shows whether your computer is keeping
+up with all your channels.
 
 ![The model manager](docs/images/models.png)
 

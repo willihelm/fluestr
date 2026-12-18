@@ -56,10 +56,11 @@ pub enum ModelKind {
 
 /// Which recogniser a speech model is for.
 ///
-/// Decided by the files rather than by a setting: the sidecar runs Parakeet
-/// when `--model` is a directory and whisper when it is a file. Reported to
-/// the UI because the two do not take the same input — Parakeet has no prompt,
-/// so the vocabulary does nothing while it runs.
+/// Decided by the files rather than by a setting: the sidecar runs whisper
+/// when `--model` is a file, Qwen3-ASR when it is a directory holding a
+/// `config.json`, and Parakeet for any other directory. Reported to the UI
+/// because they do not take the same input — neither Parakeet nor Qwen3-ASR
+/// reads a prompt, so the vocabulary does nothing while they run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "models.ts", rename = "SpeechEngine")]
@@ -69,6 +70,10 @@ pub enum Engine {
     /// NVIDIA Parakeet TDT through sherpa-onnx: a directory of ONNX files.
     /// Ignores the vocabulary and the stream's language.
     Parakeet,
+    /// Alibaba Qwen3-ASR on Metal: a directory with the official release's
+    /// safetensors weights. Honours the stream's language, ignores the
+    /// vocabulary. macOS only — see [`Entry::offered`].
+    Qwen,
 }
 
 /// One model the app knows how to fetch.
@@ -116,20 +121,54 @@ impl Entry {
 
     pub fn engine(&self) -> Option<Engine> {
         match self.kind {
+            ModelKind::Speech if self.files.iter().any(|f| f.name == QWEN_MARKER) => {
+                Some(Engine::Qwen)
+            }
             ModelKind::Speech if self.is_bundle() => Some(Engine::Parakeet),
             ModelKind::Speech => Some(Engine::Whisper),
             ModelKind::Vad => None,
         }
     }
+
+    /// Whether this build offers the model at all. Qwen3-ASR runs on Metal
+    /// and nowhere else in this app, so off macOS it is neither listed nor
+    /// downloadable — 2–5 GB for a model the sidecar would refuse to load.
+    pub fn offered(&self) -> bool {
+        self.engine() != Some(Engine::Qwen) || cfg!(target_os = "macos")
+    }
+}
+
+/// The file whose presence in a model directory means Qwen3-ASR. The sidecar
+/// tests for the same name.
+const QWEN_MARKER: &str = "config.json";
+
+/// The Hugging Face URL of one file of the official Qwen3-ASR release, pinned
+/// to a revision so the checksums cannot be moved under it.
+macro_rules! qwen_url {
+    ($size:literal, $rev:literal, $file:literal) => {
+        concat!(
+            "https://huggingface.co/Qwen/Qwen3-ASR-",
+            $size,
+            "/resolve/",
+            $rev,
+            "/",
+            $file
+        )
+    };
 }
 
 /// The models the app offers to download.
 ///
 /// Deliberately short. A picker with thirty entries is a research project, and
 /// the question an engineer actually has is "faster or better?" — so there is
-/// one recommendation, one step down and one step up — and Parakeet beside
-/// them, the other engine, for houses where its speed is worth more than the
-/// vocabulary.
+/// one recommendation, one step down and one step up — and Parakeet and
+/// Qwen3-ASR beside them, the other engines, for houses where their speed or
+/// accuracy is worth more than the vocabulary.
+///
+/// Qwen3-ASR is the official release as Alibaba publishes it, in bf16: the
+/// sidecar builds the one file it lacks (`tokenizer.json`) on first load. Its
+/// two sizes share the tokenizer files, which are listed for each because a
+/// model directory has to be whole on its own.
 ///
 /// Sizes and checksums are the ones published for these files; see
 /// [`File::sha256`] for what they are for.
@@ -201,6 +240,94 @@ pub const CATALOGUE: &[Entry] = &[
                 url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/tokens.txt",
                 sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
                 bytes: 93_939,
+            },
+        ],
+    },
+    Entry {
+        id: "qwen3-asr-0.6b",
+        kind: ModelKind::Speech,
+        label: "Qwen3-ASR 0.6B (Alibaba)",
+        note: "Fast, follows the channel's language. Ignores the vocabulary. Mac only.",
+        files: &[
+            File {
+                name: "config.json",
+                url: qwen_url!("0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "config.json"),
+                sha256: "76d3ae4601ce939830b2517f4a6cadb86cc51316c3900af6b020b051c21a478c",
+                bytes: 6_193,
+            },
+            File {
+                name: "model.safetensors",
+                url: qwen_url!("0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "model.safetensors"),
+                sha256: "79d6cbd4c98c7bbffe9db2edac07f56cd6637d0d5944b27f6c2b8353840323ea",
+                bytes: 1_876_091_704,
+            },
+            File {
+                name: "vocab.json",
+                url: qwen_url!("0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "vocab.json"),
+                sha256: "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+                bytes: 2_776_833,
+            },
+            File {
+                name: "merges.txt",
+                url: qwen_url!("0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "merges.txt"),
+                sha256: "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+                bytes: 1_671_853,
+            },
+            File {
+                name: "tokenizer_config.json",
+                url: qwen_url!("0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "tokenizer_config.json"),
+                sha256: "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
+                bytes: 12_487,
+            },
+        ],
+    },
+    Entry {
+        id: "qwen3-asr-1.7b",
+        kind: ModelKind::Speech,
+        label: "Qwen3-ASR 1.7B (Alibaba)",
+        note: "Most accurate on noisy channels; needs a lot of memory. Ignores the vocabulary. Mac only.",
+        files: &[
+            File {
+                name: "config.json",
+                url: qwen_url!("1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5", "config.json"),
+                sha256: "2e74a751548b8ad7d7526d29365ad8144c345d8b412b1152d25dc6698452712f",
+                bytes: 6_194,
+            },
+            File {
+                name: "model.safetensors.index.json",
+                url: qwen_url!("1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5", "model.safetensors.index.json"),
+                sha256: "f994739fe38e5210b9e3e8ce6c6307315e2ceac3cb630e7b7414d69dce520f60",
+                bytes: 64_821,
+            },
+            File {
+                name: "model-00001-of-00002.safetensors",
+                url: qwen_url!("1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5", "model-00001-of-00002.safetensors"),
+                sha256: "a4cd1f1a04d90b757dc7f7dd26254e69a013b19e80efe590a83c6a3bde8608d6",
+                bytes: 4_220_320_824,
+            },
+            File {
+                name: "model-00002-of-00002.safetensors",
+                url: qwen_url!("1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5", "model-00002-of-00002.safetensors"),
+                sha256: "6e0b9d9e09e2e0238e7ef3cc8a484ab387e91b90f1900bedf88bc92d7929ccfc",
+                bytes: 478_200_688,
+            },
+            File {
+                name: "vocab.json",
+                url: qwen_url!("1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5", "vocab.json"),
+                sha256: "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+                bytes: 2_776_833,
+            },
+            File {
+                name: "merges.txt",
+                url: qwen_url!("1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5", "merges.txt"),
+                sha256: "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+                bytes: 1_671_853,
+            },
+            File {
+                name: "tokenizer_config.json",
+                url: qwen_url!("1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5", "tokenizer_config.json"),
+                sha256: "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
+                bytes: 12_487,
             },
         ],
     },
@@ -295,7 +422,9 @@ fn is_model(path: &Path) -> bool {
 /// Which engine the sidecar will run for a model path. Mirrors the sidecar's
 /// own test, so the UI is told what actually happens.
 pub fn engine_of(path: &Path) -> Engine {
-    if path.is_dir() {
+    if path.is_dir() && path.join(QWEN_MARKER).is_file() {
+        Engine::Qwen
+    } else if path.is_dir() {
         Engine::Parakeet
     } else {
         Engine::Whisper
@@ -762,7 +891,7 @@ pub struct ModelsView {
     /// comes from. `None` is the "no model" state, with `problem` saying so.
     pub active: Option<String>,
     /// The recogniser `active` runs on. The vocabulary editor says it is
-    /// ignored when this is Parakeet.
+    /// ignored when this is Parakeet or Qwen3-ASR.
     pub engine: Option<Engine>,
     pub source: Option<Source>,
     pub problem: Option<String>,
@@ -774,6 +903,7 @@ pub struct ModelsView {
 pub fn view(dir: &Path, selection: &Selection) -> ModelsView {
     let models = CATALOGUE
         .iter()
+        .filter(|entry| entry.offered())
         .map(|entry| {
             let installed = is_model(&installed_path(dir, entry.id));
             ModelStatus {
@@ -1143,6 +1273,29 @@ mod tests {
         );
         assert_eq!(view.engine, Some(Engine::Parakeet));
         assert!(view.models.iter().any(|m| m.id == PARAKEET && m.installed));
+    }
+
+    #[test]
+    fn qwen_installs_as_a_directory_and_runs_as_qwen() {
+        // Both sizes are bundles like Parakeet's, told apart from it by the
+        // `config.json` the sidecar tests for.
+        let dir = temp_dir();
+        for id in ["qwen3-asr-0.6b", "qwen3-asr-1.7b"] {
+            assert_eq!(entry(id).and_then(Entry::engine), Some(Engine::Qwen));
+            assert_eq!(installed_path(&dir, id), dir.join(id));
+            assert_eq!(entry(id).unwrap().offered(), cfg!(target_os = "macos"));
+        }
+        assert!(entry(PARAKEET).unwrap().offered());
+
+        let qwen = dir.join("qwen3-asr-0.6b");
+        std::fs::create_dir_all(&qwen).unwrap();
+        assert_eq!(
+            engine_of(&qwen),
+            Engine::Parakeet,
+            "a directory without config.json"
+        );
+        std::fs::write(qwen.join(QWEN_MARKER), b"{}").unwrap();
+        assert_eq!(engine_of(&qwen), Engine::Qwen);
     }
 
     #[test]

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Sidecar process: keeps a speech model warm (whisper or Parakeet) and transcribes segments"
+description = "Sidecar process: keeps a speech model warm (whisper, Parakeet or Qwen3-ASR) and transcribes segments"
 
 [[bin]]
 name = "whisper-worker"
@@ -27,6 +27,11 @@ sherpa-onnx = { workspace = true }
 # one the sidecar transcribes on the CPU (`src/vulkan_guard.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { workspace = true, features = ["metal"] }
+# The third engine, Qwen3-ASR, on candle's Metal backend. macOS only: off it
+# the crate has CUDA or a CPU path that is far too slow for the 1.7B model —
+# see `src/qwen.rs`.
+qwen3-asr = { workspace = true, features = ["metal"] }
+candle-core = { workspace = true, features = ["metal"] }
 
 [target.'cfg(windows)'.dependencies]
 whisper-rs = { workspace = true, features = ["vulkan"] }

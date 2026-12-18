@@ -9,7 +9,8 @@
 //! crashes, the pool (P5) respawns the worker and the app keeps running.
 //!
 //! A `--model` that is a directory runs Parakeet instead of whisper — see
-//! [`parakeet`]. The protocol, the gate and the pool are the same for both.
+//! [`parakeet`] — or Qwen3-ASR when the directory holds a `config.json` — see
+//! [`qwen`]. The protocol, the gate and the pool are the same for all three.
 
 use anyhow::{Context, Result};
 use audio_core::{silero, LanguageMode};
@@ -23,6 +24,7 @@ use whisper_rs::{
 };
 
 mod parakeet;
+mod qwen;
 #[cfg(all(windows, target_env = "msvc"))]
 mod vulkan_guard;
 
@@ -30,6 +32,7 @@ mod vulkan_guard;
 enum Engine {
     Whisper(WhisperState),
     Parakeet(parakeet::Parakeet),
+    Qwen(Box<qwen::Qwen>),
 }
 
 /// What the process was asked to do.
@@ -93,7 +96,10 @@ fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+            // `qwen3_asr` logs two info lines for every segment it decodes;
+            // in a show-long log that is noise, so it starts at warnings.
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,qwen3_asr=warn".into()),
         )
         .init();
 
@@ -117,7 +123,10 @@ fn main() -> Result<()> {
     // Kept alive for the whole loop: whisper.cpp frees the weights with the
     // context, and the state only works while they are there.
     let mut _ctx = None;
-    let mut engine = if parakeet::is_model_dir(std::path::Path::new(&args.model)) {
+    let model = std::path::Path::new(&args.model);
+    let mut engine = if qwen::is_model_dir(model) {
+        Engine::Qwen(Box::new(qwen::Qwen::load(model)?))
+    } else if parakeet::is_model_dir(model) {
         Engine::Parakeet(parakeet::Parakeet::load(
             std::path::Path::new(&args.model),
             args.threads,
@@ -136,8 +145,14 @@ fn main() -> Result<()> {
     vulkan_guard::report();
     // Whether the VAD is armed decides what reaches the chat on a quiet
     // channel, so it belongs in the log rather than being inferred.
-    // Parakeet runs on the CPU whatever was asked for.
-    let gpu = args.gpu && matches!(engine, Engine::Whisper(_));
+    // Parakeet runs on the CPU whatever was asked for; Qwen3-ASR on Metal
+    // when the machine has it, whatever was asked for — on the CPU it is too
+    // slow to be worth the choice.
+    let gpu = match &engine {
+        Engine::Whisper(_) => args.gpu,
+        Engine::Parakeet(_) => false,
+        Engine::Qwen(qwen) => qwen.gpu(),
+    };
     tracing::info!(
         model = %args.model,
         load_ms,
@@ -306,6 +321,17 @@ fn transcribe(
             return Ok(Decoded {
                 text,
                 detected_language: None,
+                no_speech_probability: 0.0,
+                decode_ms,
+            });
+        }
+        // No prompt, but the stream's language — see the module.
+        Engine::Qwen(qwen) => {
+            let (text, detected_language, decode_ms) =
+                qwen.transcribe(pcm, language_mode.whisper_language())?;
+            return Ok(Decoded {
+                text,
+                detected_language,
                 no_speech_probability: 0.0,
                 decode_ms,
             });

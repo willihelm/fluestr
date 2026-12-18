@@ -149,6 +149,10 @@ whisper-rs = { version = "0.16", features = ["tracing_backend"] }
 # from the prebuilt archive its build script fetches, onnxruntime included, so
 # the sidecar stays one binary. CPU only — the GPU is whisper's (P4).
 sherpa-onnx = "1.13"
+# The third engine: Qwen3-ASR on candle. Metal is added by the worker on macOS
+# only; candle-core is named for its `Device`, at the version the crate uses.
+qwen3-asr = { version = "0.2.2", default-features = false }
+candle-core = "0.9.2"
 
 [profile.release]
 opt-level = 3
